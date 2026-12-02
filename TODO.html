@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Task Tracker</title>
 <style>
-:root{--bg:#f6f7f4;--surf:#fff;--tx:#1c211e;--mut:#667068;--bd:#dfe3dc;--ac:#2d6a4f;--l0:#e6e9e4;--l1:#b7e4c7;--l2:#74c69d;--l3:#40916c;--l4:#1b4332}
-@media(prefers-color-scheme:dark){:root{--bg:#141714;--surf:#1d211d;--tx:#e8ece6;--mut:#9aa39b;--bd:#31372f;--ac:#74c69d;--l0:#252a25;--l1:#1b4332;--l2:#2d6a4f;--l3:#40916c;--l4:#95d5b2}}
+:root{--bg:#f6f7f4;--surf:#fff;--tx:#1c211e;--mut:#667068;--bd:#dfe3dc;--ac:#2d6a4f;--l0:#e6e9e4;--l1:#b7e4c7;--l2:#74c69d;--l3:#40916c;--l4:#1b4332;--gold:#f59f00}
+@media(prefers-color-scheme:dark){:root{--bg:#141714;--surf:#1d211d;--tx:#e8ece6;--mut:#9aa39b;--bd:#31372f;--ac:#74c69d;--l0:#252a25;--l1:#1b4332;--l2:#2d6a4f;--l3:#40916c;--l4:#95d5b2;--gold:#ffb347}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:980px;margin:0 auto;padding:20px 16px 48px}
@@ -41,7 +41,7 @@ th{font-weight:600;color:var(--mut);font-size:13px}
 .mo{font-size:11px;color:var(--mut);height:16px}
 .hm{grid-template-rows:repeat(7,12px);grid-auto-flow:column;grid-auto-columns:12px}
 .hm i{border-radius:2px;background:var(--l0)}
-.hm .e{background:none}.hm .l1{background:var(--l1)}.hm .l2{background:var(--l2)}.hm .l3{background:var(--l3)}.hm .l4{background:var(--l4)}
+.hm .e{background:none}.hm .l1{background:var(--l1)}.hm .l2{background:var(--l2)}.hm .l3{background:var(--l3)}.hm .l4{background:var(--l4)}.hm .g{background:var(--gold)}
 .legend{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--mut);margin-top:8px}
 .legend i{width:12px;height:12px;border-radius:2px;display:inline-block}
 .yr{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-weight:600}
@@ -97,7 +97,7 @@ function addForm(){if(addTask($('#nt').value,$('#nc').value)){const e=$('#nt');i
 function setStatus(id,st){const t=S.tasks.find(t=>t.id===id);if(!t)return;t.status=st;t.doneOn=st==='done'?(t.doneOn||today()):null;save()}
 function mv(id,dir){const t=S.tasks.find(t=>t.id===id);const i=COLS.findIndex(c=>c[0]===t.status)+dir;if(COLS[i])setStatus(id,COLS[i][0])}
 function drop(e,st){e.preventDefault();setStatus(e.dataTransfer.getData('text'),st)}
-function delTask(id){S.tasks=S.tasks.filter(t=>t.id!==id);save()}
+function delTask(id){const t=S.tasks.find(x=>x.id===id);if(t&&t.rid&&t.status!=='done'&&S.rtot&&S.rtot[t.created]>0)S.rtot[t.created]--;S.tasks=S.tasks.filter(x=>x.id!==id);save()}
 function setCat(id){const t=S.tasks.find(t=>t.id===id);const v=prompt('Category (leave empty to remove)',t.cat||'');if(v===null)return;t.cat=v.trim();save()}
 function setF(c){filt=c;render()}
 function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='task-tracker-backup.json';a.click()}
@@ -108,6 +108,7 @@ function spawn(){const t=today(),dow=new Date().getDay();let ch=sweep();
 S.recur.forEach(r=>{if(r.last===t||!r.days.includes(dow))return;
 S.tasks=S.tasks.filter(x=>!(x.rid===r.id&&x.status!=='done'));
 S.tasks.push({id:uid(),title:r.title,cat:r.cat||'',status:'todo',created:t,doneOn:null,rid:r.id});r.last=t;ch=true});
+S.rtot=S.rtot||{};const c=S.tasks.filter(x=>x.rid&&x.created===t).length;if((S.rtot[t]||0)<c){S.rtot[t]=c;ch=true}
 if(ch){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}persist()}}
 function addRecur(){const v=$('#rt').value.trim(),d=[...document.querySelectorAll('.rd:checked')].map(x=>+x.value);if(!v||!d.length)return;S.recur.push({id:uid(),title:v,cat:$('#rc').value.trim(),days:d,last:null});save()}
 function delRecur(id){S.recur=S.recur.filter(r=>r.id!==id);save()}
@@ -144,7 +145,8 @@ for(let d=new Date(first);d.getFullYear()===year;d.setDate(d.getDate()+1))days.p
 const cnt={};S.tasks.forEach(t=>{if(t.doneOn)cnt[t.doneOn]=(cnt[t.doneOn]||0)+1});
 const acts=days.map(k=>cnt[k]||0),max=Math.max(1,...acts),lead=first.getDay(),weeks=Math.ceil((lead+days.length)/7);
 let cells='';for(let i=0;i<lead;i++)cells+='<i class="e"></i>';
-days.forEach((k,i)=>{const n=acts[i],lv=n?Math.max(1,Math.ceil(n/max*4)):0;cells+=`<i class="l${lv}" title="${k}: ${n} completed"></i>`});
+const rdone={};S.tasks.forEach(t=>{if(t.rid&&t.doneOn&&t.doneOn===t.created)rdone[t.doneOn]=(rdone[t.doneOn]||0)+1});let gold=0;
+days.forEach((k,i)=>{const n=acts[i],lv=n?Math.max(1,Math.ceil(n/max*4)):0,tot=(S.rtot||{})[k]||0,g=tot>0&&(rdone[k]||0)>=tot;if(g)gold++;cells+=`<i class="${g?'g':'l'+lv}" title="${k}: ${n} completed${g?' (all repeating tasks done)':''}"></i>`});
 let mo='';for(let m=0;m<12;m++){const w=Math.floor((lead+Math.round((new Date(year,m,1)-first)/864e5))/7);mo+=`<span style="grid-column:${w+1}">${MN[m]}</span>`}
 const total=acts.reduce((a,b)=>a+b,0),active=acts.filter(n=>n).length,open=S.tasks.filter(t=>t.status!=='done').length;
 const by={};S.tasks.forEach(t=>{if(t.doneOn&&t.doneOn.startsWith(year+'-')){const c=t.cat||'No category';by[c]=(by[c]||0)+1}});
@@ -152,8 +154,8 @@ const bm=Math.max(1,...Object.values(by));
 const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<tr><td>${esc(c)}</td><td><div class="bar"><div style="width:${n/bm*100}%"></div></div></td><td class="c">${n}</td></tr>`).join('');
 return `<div class="yr"><button onclick="year--;render()" aria-label="Previous year">‹</button>${year}<button onclick="year++;render()" aria-label="Next year">›</button></div>
 <div class="scroll"><div class="mo" style="grid-template-columns:repeat(${weeks},12px)">${mo}</div><div class="hm">${cells}</div></div>
-<div class="legend">Less ${[0,1,2,3,4].map(l=>`<i style="background:var(--l${l})"></i>`).join('')} More</div>
-<div class="stats"><div class="stat"><b>${total}</b><span>Tasks completed in ${year}</span></div><div class="stat"><b>${active}</b><span>Active days</span></div><div class="stat"><b>${open}</b><span>Open tasks</span></div></div>
+<div class="legend">Less ${[0,1,2,3,4].map(l=>`<i style="background:var(--l${l})"></i>`).join('')} More <i style="background:var(--gold);margin-left:14px"></i> All repeating tasks done</div>
+<div class="stats"><div class="stat"><b>${total}</b><span>Tasks completed in ${year}</span></div><div class="stat"><b>${active}</b><span>Active days</span></div><div class="stat"><b>${open}</b><span>Open tasks</span></div><div class="stat"><b>${gold}</b><span>Days with all repeating tasks done</span></div></div>
 ${rows?`<table><thead><tr><th>Completed in ${year}, by category</th><th></th><th class="c">Tasks</th></tr></thead><tbody>${rows}</tbody></table>`:''}`}
 
 /* Auto-save to a JSON file on disk (File System Access API: Chrome, Edge, Opera) */
