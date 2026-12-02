@@ -56,6 +56,13 @@ th{font-weight:600;color:var(--mut);font-size:13px;background:var(--b3)}
 .col h3 span{background:var(--b3);color:var(--bc);border-radius:var(--rs);padding:0 8px;font-weight:500;margin-left:8px;font-size:12px}
 .card{background:var(--b1);border:var(--bw) solid var(--b3);border-radius:calc(var(--rf) + 2px);padding:10px 12px;margin-bottom:8px;cursor:grab;color:var(--n);box-shadow:0 1px 2px color-mix(in oklab,var(--n) 8%,transparent)}
 .card:active{cursor:grabbing}
+.card{transition:box-shadow .15s}
+.card:hover{box-shadow:0 4px 10px color-mix(in oklab,var(--n) 12%,transparent)}
+.card.dragging{opacity:.35}
+.col{transition:background .15s}
+.col.over{background:color-mix(in oklab,var(--b3) 55%,var(--b2));outline:var(--bw) dashed var(--bd);outline-offset:-2px}
+.ph{height:3px;border-radius:2px;background:var(--p);margin:2px 0 10px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:6px}
 .acts{display:flex}
 .tag{border:1px solid var(--bd);background:var(--b2);color:var(--n);border-radius:var(--rs);font:inherit;font-size:12px;padding:0 10px;cursor:pointer}
@@ -122,9 +129,21 @@ const cats=()=>[...new Set([...S.tasks.filter(t=>!t.archived),...S.recur].map(x=
 function addTask(v,c){v=(v||'').trim();if(!v)return false;S.tasks.push({id:uid(),title:v,cat:(c||'').trim(),status:'todo',created:today(),doneOn:null});save();return true}
 function addForm(){if(addTask($('#nt').value,$('#nc').value)){const e=$('#nt');if(e)e.focus()}}
 function setStatus(id,st){const t=S.tasks.find(t=>t.id===id);if(!t)return;t.status=st;t.doneOn=st==='done'?(t.doneOn||today()):null;save()}
-function mv(id,dir){const t=S.tasks.find(t=>t.id===id);const i=COLS.findIndex(c=>c[0]===t.status)+dir;if(COLS[i])setStatus(id,COLS[i][0])}
-function drop(e,st){e.preventDefault();setStatus(e.dataTransfer.getData('text'),st)}
-function delTask(id){const t=S.tasks.find(x=>x.id===id);if(t&&t.rid&&t.status!=='done'&&S.rtot&&S.rtot[t.created]>0)S.rtot[t.created]--;S.tasks=S.tasks.filter(x=>x.id!==id);save()}
+function mv(id,dir){const t=S.tasks.find(t=>t.id===id);const i=COLS.findIndex(c=>c[0]===t.status)+dir;if(COLS[i])moveTo(id,COLS[i][0],null)}
+/* Moving a card puts it in the chosen column at the chosen position (before the card with id "before", or last). Order is saved with the tasks. */
+function moveTo(id,st,before){const i=S.tasks.findIndex(t=>t.id===id);if(i<0)return;const [t]=S.tasks.splice(i,1);t.status=st;t.doneOn=st==='done'?(t.doneOn||today()):null;
+const j=before?S.tasks.findIndex(x=>x.id===before):-1;j<0?S.tasks.push(t):S.tasks.splice(j,0,t);save()}
+const PH=document.createElement('div');PH.className='ph';
+function dragStart(e,id){e.dataTransfer.setData('text',id);e.dataTransfer.effectAllowed='move';const el=e.currentTarget;setTimeout(()=>el.classList.add('dragging'),0)}
+function dragEnd(el){el.classList.remove('dragging');PH.remove();document.querySelectorAll('.col.over').forEach(c=>c.classList.remove('over'))}
+function dragOver(e,col){e.preventDefault();document.querySelectorAll('.col.over').forEach(c=>{if(c!==col)c.classList.remove('over')});col.classList.add('over');
+const next=[...col.querySelectorAll('.card:not(.dragging)')].find(c=>{const r=c.getBoundingClientRect();return e.clientY<r.top+r.height/2})||null;
+if(PH.parentNode!==col||PH.nextElementSibling!==next)col.insertBefore(PH,next)}
+function dragLeave(e,col){if(!col.contains(e.relatedTarget)){col.classList.remove('over');if(PH.parentNode===col)PH.remove()}}
+function drop(e,st){e.preventDefault();const n=PH.parentNode&&PH.nextElementSibling;const before=n&&n.dataset&&n.dataset.id?n.dataset.id:null;PH.remove();moveTo(e.dataTransfer.getData('text'),st,before)}
+function delTask(id){const go=()=>{const t=S.tasks.find(x=>x.id===id);if(t&&t.rid&&t.status!=='done'&&S.rtot&&S.rtot[t.created]>0)S.rtot[t.created]--;S.tasks=S.tasks.filter(x=>x.id!==id);save()};
+const el=document.querySelector('#v .card[data-id="'+id+'"]');
+if(el&&!matchMedia('(prefers-reduced-motion: reduce)').matches){el.style.pointerEvents='none';el.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.95)'}],{duration:160,fill:'forwards'});setTimeout(go,160)}else go()}
 function setCat(id){const t=S.tasks.find(t=>t.id===id);const v=prompt('Category (leave empty to remove)',t.cat||'');if(v===null)return;t.cat=v.trim();save()}
 function setF(c){filt=c;render()}
 function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='task-tracker-backup.json';a.click()}
@@ -142,7 +161,7 @@ function delRecur(id){S.recur=S.recur.filter(r=>r.id!==id);save()}
 
 const dl=cs=>`<datalist id="cats">${cs.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`;
 const card=i=>t=>{const c=t.cat,st=c?` style="background:oklch(90% .06 ${hue(c)});border-color:oklch(75% .1 ${hue(c)})"`:'';
-return `<div class="card" draggable="true" ondragstart="event.dataTransfer.setData('text','${t.id}')"><div>${t.rid?'↻ ':''}${esc(t.title)}</div><div class="row"><button class="tag${c?'':' none'}"${st} onclick="setCat('${t.id}')">${c?esc(c):'Add category'}</button><div class="acts">${i>0?`<button aria-label="Move left" onclick="mv('${t.id}',-1)">◀</button>`:''}${i<2?`<button aria-label="Move right" onclick="mv('${t.id}',1)">▶</button>`:''}<button aria-label="Delete task" onclick="delTask('${t.id}')">×</button></div></div></div>`};
+return `<div class="card" data-id="${t.id}" draggable="true" ondragstart="dragStart(event,'${t.id}')" ondragend="dragEnd(this)"><div>${t.rid?'↻ ':''}${esc(t.title)}</div><div class="row"><button class="tag${c?'':' none'}"${st} onclick="setCat('${t.id}')">${c?esc(c):'Add category'}</button><div class="acts">${i>0?`<button aria-label="Move left" onclick="mv('${t.id}',-1)">◀</button>`:''}${i<2?`<button aria-label="Move right" onclick="mv('${t.id}',1)">▶</button>`:''}<button aria-label="Delete task" onclick="delTask('${t.id}')">×</button></div></div></div>`};
 
 function vBoard(){
 const cs=cats();if(filt&&!cs.includes(filt))filt='';
@@ -150,7 +169,7 @@ const add=`<div class="add"><input id="nt" placeholder="New task" onkeydown="if(
 const chips=cs.length?`<div class="chips"><button class="${filt?'':'on'}" onclick="setF('')">All</button>${cs.map(c=>`<button class="${c===filt?'on':''}" data-c="${esc(c)}" onclick="setF(this.dataset.c)">${esc(c)}</button>`).join('')}</div>`:'<div class="chips"></div>';
 const list=S.tasks.filter(t=>!t.archived&&(!filt||t.cat===filt));
 return add+chips+'<div class="board">'+COLS.map(([s,l],i)=>{const ts=list.filter(t=>t.status===s);
-return `<div class="col" ondragover="event.preventDefault()" ondrop="drop(event,'${s}')"><h3>${l}<span>${ts.length}</span></h3>${ts.map(card(i)).join('')}</div>`}).join('')+'</div>'}
+return `<div class="col" ondragover="dragOver(event,this)" ondragleave="dragLeave(event,this)" ondrop="drop(event,'${s}')"><h3>${l}<span>${ts.length}</span></h3>${ts.map(card(i)).join('')}</div>`}).join('')+'</div>'}
 
 function vRecur(){
 const cs=cats();
@@ -208,9 +227,19 @@ if(!H){e.innerHTML='Auto-save to a file: <button onclick="fsCreate()">Create dat
 e.innerHTML=perm==='granted'?`Auto-saving to <b>${esc(H.name)}</b> ${esc(msg)} <button onclick="fsUnlink()">Unlink</button>`:`Data file <b>${esc(H.name)}</b> is not connected. Reconnect before making changes: <button onclick="fsReconnect()">Reconnect</button>`}
 async function fsInit(){fsUI();if(!window.showSaveFilePicker)return;try{H=await hGet()||null;if(H){perm=await H.queryPermission({mode:'readwrite'});if(perm==='granted')await startupRead()}}catch(e){msg='(could not read: '+e.message+')'}fsUI()}
 
+/* Card animation: measure card positions before a redraw, then slide each card from its old spot to its new one. New cards fade in. */
+let lastTab='';
+const rects=()=>{const m={};document.querySelectorAll('#v .card[data-id]').forEach(c=>{m[c.dataset.id]=c.getBoundingClientRect()});return m};
+function flip(old){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+document.querySelectorAll('#v .card[data-id]').forEach(c=>{const o=old[c.dataset.id];
+if(!o){c.animate([{opacity:0,transform:'translateY(-6px) scale(.97)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'});return}
+const r=c.getBoundingClientRect(),dx=o.left-r.left,dy=o.top-r.top;
+if(dx||dy)c.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'})})}
 function render(){
+const old=tab==='board'&&lastTab==='board'?rects():null;
 document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-spawn();$('#v').innerHTML={board:vBoard,recur:vRecur,archive:vArchive,stats:vStats}[tab]();fsUI()}
+spawn();$('#v').innerHTML={board:vBoard,recur:vRecur,archive:vArchive,stats:vStats}[tab]();fsUI();
+if(old)flip(old);lastTab=tab}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 render();fsInit();
 </script>
