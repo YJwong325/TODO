@@ -63,6 +63,7 @@ footer button{background:var(--surf);border:1px solid var(--bd);color:var(--tx);
 <nav>
 <button data-t="board" onclick="tab=this.dataset.t;render()">Kanban</button>
 <button data-t="recur" onclick="tab=this.dataset.t;render()">Repeating</button>
+<button data-t="archive" onclick="tab=this.dataset.t;render()">Archive</button>
 <button data-t="stats" onclick="tab=this.dataset.t;render()">Analytics</button>
 </nav>
 <div id="v"></div>
@@ -89,7 +90,7 @@ const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const today=()=>ds(new Date());
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
-const cats=()=>[...new Set([...S.tasks,...S.recur].map(x=>(x.cat||'').trim()).filter(Boolean))].sort();
+const cats=()=>[...new Set([...S.tasks.filter(t=>!t.archived),...S.recur].map(x=>(x.cat||'').trim()).filter(Boolean))].sort();
 
 function addTask(v,c){v=(v||'').trim();if(!v)return false;S.tasks.push({id:uid(),title:v,cat:(c||'').trim(),status:'todo',created:today(),doneOn:null});save();return true}
 function addForm(){if(addTask($('#nt').value,$('#nc').value)){const e=$('#nt');if(e)e.focus()}}
@@ -103,7 +104,7 @@ function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(ne
 function imp(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const s=JSON.parse(r.result);if(Array.isArray(s.tasks)){s.recur=s.recur||[];S=s;save()}else alert('This file is not a valid backup.')}catch(e){alert('This file is not a valid backup.')}};r.readAsText(f)}
 
 /* Repeating tasks: one copy is added to To do on each scheduled day. An unfinished copy from an earlier day is replaced. */
-function spawn(){const t=today(),dow=new Date().getDay();let ch=false;
+function spawn(){const t=today(),dow=new Date().getDay();let ch=sweep();
 S.recur.forEach(r=>{if(r.last===t||!r.days.includes(dow))return;
 S.tasks=S.tasks.filter(x=>!(x.rid===r.id&&x.status!=='done'));
 S.tasks.push({id:uid(),title:r.title,cat:r.cat||'',status:'todo',created:t,doneOn:null,rid:r.id});r.last=t;ch=true});
@@ -119,7 +120,7 @@ function vBoard(){
 const cs=cats();if(filt&&!cs.includes(filt))filt='';
 const add=`<div class="add"><input id="nt" placeholder="New task" onkeydown="if(event.key==='Enter')addForm()"><input id="nc" list="cats" value="${esc(filt)}" placeholder="Category (optional)" onkeydown="if(event.key==='Enter')addForm()">${dl(cs)}<button class="btn" onclick="addForm()">Add task</button></div>`;
 const chips=cs.length?`<div class="chips"><button class="${filt?'':'on'}" onclick="setF('')">All</button>${cs.map(c=>`<button class="${c===filt?'on':''}" data-c="${esc(c)}" onclick="setF(this.dataset.c)">${esc(c)}</button>`).join('')}</div>`:'<div class="chips"></div>';
-const list=S.tasks.filter(t=>!filt||t.cat===filt);
+const list=S.tasks.filter(t=>!t.archived&&(!filt||t.cat===filt));
 return add+chips+'<div class="board">'+COLS.map(([s,l],i)=>{const ts=list.filter(t=>t.status===s);
 return `<div class="col" ondragover="event.preventDefault()" ondrop="drop(event,'${s}')"><h3>${l}<span>${ts.length}</span></h3>${ts.map(card(i)).join('')}</div>`}).join('')+'</div>'}
 
@@ -128,6 +129,14 @@ const cs=cats();
 let h='<table><thead><tr><th>Repeating task</th><th>Category</th><th>Repeats on</th><th></th></tr></thead><tbody>'+S.recur.map(r=>`<tr><td>${esc(r.title)}</td><td>${esc(r.cat||'')}</td><td>${r.days.length===7?'Every day':r.days.map(d=>DN[d]).join(', ')}</td><td><button class="x" aria-label="Delete repeating task" onclick="delRecur('${r.id}')">×</button></td></tr>`).join('')+'</tbody></table>';
 h+=S.recur.length?'<p class="empty">A new copy is added to To do on each scheduled day. An unfinished copy from an earlier day is replaced.</p>':'<p class="empty">No repeating tasks yet. Add one below and it appears in To do on each day you pick.</p>';
 return h+`<div class="add"><input id="rt" placeholder="e.g. Plan the day" onkeydown="if(event.key==='Enter')addRecur()"><input id="rc" list="cats" placeholder="Category (optional)">${dl(cs)}${DN.map((n,i)=>`<label><input type="checkbox" class="rd" value="${i}" checked> ${n}</label>`).join('')}<button class="btn" onclick="addRecur()">Add repeating task</button></div>`}
+
+/* Archive: tasks finished on an earlier day leave the Done column. They stay in the data, so analytics still count them. */
+function sweep(){const t=today();let ch=false;S.tasks.forEach(x=>{if(x.status==='done'&&!x.archived&&x.doneOn&&x.doneOn<t){x.archived=true;ch=true}});return ch}
+function restoreTask(id){const t=S.tasks.find(t=>t.id===id);if(!t)return;t.archived=false;t.status='todo';t.doneOn=null;save()}
+function vArchive(){
+const a=S.tasks.filter(t=>t.archived).sort((x,y)=>(y.doneOn||'').localeCompare(x.doneOn||''));
+if(!a.length)return '<p class="empty">Nothing archived yet. Tasks you finish move here when a new day starts.</p>';
+return '<table><thead><tr><th>Task</th><th>Category</th><th>Completed</th><th></th></tr></thead><tbody>'+a.map(t=>`<tr><td>${t.rid?'↻ ':''}${esc(t.title)}</td><td>${esc(t.cat||'')}</td><td>${t.doneOn||''}</td><td><button class="tag" onclick="restoreTask('${t.id}')">Restore to To do</button><button class="x" aria-label="Delete task" onclick="delTask('${t.id}')">×</button></td></tr>`).join('')+'</tbody></table><p class="empty">Archived tasks still count in Analytics. Restoring a task removes its completion from the heatmap. Deleting one removes it for good.</p>'}
 
 function vStats(){
 const first=new Date(year,0,1),days=[];
@@ -172,7 +181,7 @@ async function fsInit(){fsUI();if(!window.showSaveFilePicker)return;try{H=await 
 
 function render(){
 document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-spawn();$('#v').innerHTML={board:vBoard,recur:vRecur,stats:vStats}[tab]();fsUI()}
+spawn();$('#v').innerHTML={board:vBoard,recur:vRecur,archive:vArchive,stats:vStats}[tab]();fsUI()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 render();fsInit();
 </script>
