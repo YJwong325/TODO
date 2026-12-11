@@ -119,6 +119,14 @@ input:disabled,textarea:disabled{opacity:.7}
 .md hr{border:0;border-top:var(--bw) solid var(--b3);margin:1em 0}
 .md a{color:var(--n);text-decoration:underline}
 .md input[type=checkbox]{margin-right:6px}
+.sb{position:fixed;inset:0;z-index:30;background:color-mix(in oklab,var(--n) 35%,transparent);display:flex;justify-content:center;align-items:flex-start;padding:12vh 16px 0}
+.sb[hidden]{display:none}
+.sbox{width:min(560px,100%);background:var(--b1);border-radius:var(--rb);padding:12px;box-shadow:0 20px 50px color-mix(in oklab,var(--n) 25%,transparent)}
+#sq{width:100%}
+#sr{max-height:50vh;overflow:auto;margin-top:8px}
+#sr button{display:flex;justify-content:space-between;gap:12px;width:100%;background:none;border:0;border-radius:var(--rf);color:var(--n);font:inherit;text-align:left;padding:8px 10px;cursor:pointer}
+#sr button.on{background:var(--b3)}
+#sr small{color:var(--mut);white-space:nowrap}
 @media(max-width:640px){.board{grid-template-columns:1fr}}
 </style>
 </head>
@@ -135,6 +143,7 @@ input:disabled,textarea:disabled{opacity:.7}
 <footer>
 <div id="fs"></div>
 <span>Also kept in this browser.</span>
+<button onclick="openSearch()">Search tasks (Ctrl+K)</button>
 <button onclick="exp()">Export backup</button>
 <button onclick="document.getElementById('f').click()">Import backup</button>
 <input type="file" id="f" accept=".json" hidden onchange="imp(this.files[0])">
@@ -148,6 +157,7 @@ input:disabled,textarea:disabled{opacity:.7}
 <textarea id="dpn" placeholder="Write notes in markdown. Example: - [ ] a checklist item" oninput="dpEdit('notes',this.value)"></textarea>
 <div id="dpv" class="md" onchange="tickLine(event)" hidden></div>
 </aside>
+<div id="sb" class="sb" hidden onclick="if(event.target===this)closeSearch()"><div class="sbox" role="dialog" aria-modal="true" aria-label="Search tasks"><input id="sq" placeholder="Search current tasks" aria-label="Search current tasks" autocomplete="off" oninput="si=0;searchList()" onkeydown="searchKey(event)"><div id="sr"></div></div></div>
 <script>
 const KEY='habit-tracker-v1',MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const COLS=[['todo','To do'],['doing','In progress'],['done','Done']];
@@ -271,14 +281,14 @@ const DETAIL_MODE='modal';
 let cur=null,dt=null;
 const getItem=()=>cur&&(cur.kind==='task'?S.tasks:S.recur).find(x=>x.id===cur.id);
 function cardClick(e,id){if(e.target.closest('button'))return;openDetail('task',id)}
-function openDetail(kind,id){if(dt)dpSave();const it=(kind==='task'?S.tasks:S.recur).find(x=>x.id===id);if(!it)return;
+function openDetail(kind,id,mode){if(dt)dpSave();const it=(kind==='task'?S.tasks:S.recur).find(x=>x.id===id);if(!it)return;
 cur={kind,id};const ro=!!it.archived;
 $('#dpt').value=it.title;$('#dpc').value=it.cat||'';$('#dpn').value=it.notes||'';
 ['#dpt','#dpc','#dpn'].forEach(s=>$(s).disabled=ro);
 $('#dps').textContent=kind==='recur'?'Template: each new copy starts with these notes':ro?'Archived (read only)':((COLS.find(c=>c[0]===it.status)||[])[1]||'');
 $('#dpcats').innerHTML=cats().map(c=>'<option value="'+esc(c)+'">').join('');
 $('#dp').dataset.mode=DETAIL_MODE;$('#dpb').hidden=DETAIL_MODE!=='modal';
-dpMode(ro||(it.notes&&it.notes.trim())?'prev':'edit');
+dpMode(mode||(ro||(it.notes&&it.notes.trim())?'prev':'edit'));
 $('#dp').classList.add('open')}
 function closeDetail(){if(dt)dpSave();cur=null;$('#dp').classList.remove('open');$('#dpb').hidden=true}
 function dpMode(m){const it=getItem();if(!it)return;
@@ -292,6 +302,23 @@ function tickLine(e){const t=e.target,k=t.dataset&&t.dataset.l;if(k===undefined)
 const L=(it.notes||'').replace(/\r/g,'').split('\n'),n=+k;L[n]=L[n].replace(/\[( |x|X)\]/,(m,c)=>c===' '?'[x]':'[ ]');
 it.notes=L.join('\n');$('#dpn').value=it.notes;clearTimeout(dt);dt=setTimeout(dpSave,500)}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeDetail()});
+
+/* Ctrl+K (Cmd+K on Mac) searches tasks that are not archived. Opening a result shows the preview; press i there to edit. */
+let si=0,found=[];
+function openSearch(){if(cur)closeDetail();si=0;$('#sq').value='';$('#sb').hidden=false;searchList();$('#sq').focus()}
+function closeSearch(){$('#sq').blur();$('#sb').hidden=true}
+function searchList(){const words=$('#sq').value.toLowerCase().split(/\s+/).filter(Boolean);
+found=S.tasks.filter(t=>{if(t.archived)return false;const h=[t.title,t.cat,t.notes].join(' ').toLowerCase();return words.every(w=>h.includes(w))});
+$('#sr').innerHTML=found.map((t,i)=>`<button class="${i===si?'on':''}" onclick="pick(${i})"><span>${esc(t.title)}</span><small>${esc([t.cat,(COLS.find(c=>c[0]===t.status)||[])[1]].filter(Boolean).join(' · '))}</small></button>`).join('')||'<p class="empty">No matching tasks.</p>';
+const on=$('#sr .on');if(on)on.scrollIntoView({block:'nearest'})}
+function pick(i){const t=found[i];if(!t)return;closeSearch();openDetail('task',t.id,'prev')}
+function searchKey(e){if(e.isComposing)return;
+if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(found.length){si=(si+(e.key==='ArrowDown'?1:found.length-1))%found.length;searchList()}}
+else if(e.key==='Enter'){e.preventDefault();pick(si)}
+else if(e.key==='Escape'){e.stopPropagation();closeSearch()}}
+document.addEventListener('keydown',e=>{
+if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();$('#sb').hidden?openSearch():closeSearch();return}
+if(e.key==='i'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&cur&&!$('#dpv').hidden&&!e.target.matches('textarea,input:not([type=checkbox])')){const it=getItem();if(it&&!it.archived){e.preventDefault();dpMode('edit')}}});
 
 /* Small markdown renderer. All text is HTML-escaped first, so notes cannot inject markup or scripts. Links must start with http(s). */
 function inl(s){const code=[];
