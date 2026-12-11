@@ -141,7 +141,7 @@ input:disabled,textarea:disabled{opacity:.7}
 </footer>
 </main>
 <div id="dpb" class="dpb" hidden onclick="closeDetail()"></div>
-<aside id="dp" class="dp" data-mode="side" aria-label="Details">
+<aside id="dp" class="dp" data-mode="modal" aria-label="Details">
 <div class="dph"><input id="dpt" aria-label="Title" oninput="dpEdit('title',this.value)"><button class="x" aria-label="Close" onclick="closeDetail()">×</button></div>
 <div class="dpm"><input id="dpc" list="dpcats" placeholder="Category" aria-label="Category" onchange="dpEdit('cat',this.value)"><datalist id="dpcats"></datalist><span id="dps"></span></div>
 <div class="dpk"><button id="dpe" onclick="dpMode('edit')">Edit</button><button id="dpp" onclick="dpMode('prev')">Preview</button></div>
@@ -266,8 +266,8 @@ if(!H){e.innerHTML='Auto-save to a file: <button onclick="fsCreate()">Create dat
 e.innerHTML=perm==='granted'?`Auto-saving to <b>${esc(H.name)}</b> ${esc(msg)} <button onclick="fsUnlink()">Unlink</button>`:`Data file <b>${esc(H.name)}</b> is not connected. Reconnect before making changes: <button onclick="fsReconnect()">Reconnect</button>`}
 async function fsInit(){fsUI();if(!window.showSaveFilePicker)return;try{H=await hGet()||null;if(H){perm=await H.queryPermission({mode:'readwrite'});if(perm==='granted')await startupRead()}}catch(e){msg='(could not read: '+e.message+')'}fsUI()}
 
-/* Details panel with markdown notes. Change DETAIL_MODE to 'modal' for a centered dialog instead of a side panel. */
-const DETAIL_MODE='side';
+/* Details panel with markdown notes. Change DETAIL_MODE to 'side' for a slide-in side panel instead of a centered dialog. */
+const DETAIL_MODE='modal';
 let cur=null,dt=null;
 const getItem=()=>cur&&(cur.kind==='task'?S.tasks:S.recur).find(x=>x.id===cur.id);
 function cardClick(e,id){if(e.target.closest('button'))return;openDetail('task',id)}
