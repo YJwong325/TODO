@@ -116,6 +116,9 @@ input:disabled,textarea:disabled{opacity:.7}
 .md code{background:var(--b2);border-radius:4px;padding:1px 5px;font:.9em ui-monospace,Menlo,Consolas,monospace}
 .md pre{background:var(--b2);border-radius:var(--rf);padding:10px 12px;overflow:auto}.md pre code{background:none;padding:0}
 .md blockquote{margin:.6em 0;padding:2px 12px;border-left:3px solid var(--bd);color:var(--mut)}
+.md .co{margin:.8em 0;padding:8px 14px;border-radius:var(--rf);border-left:4px solid var(--cc);background:color-mix(in oklab,var(--cc) 14%,var(--b1))}
+.md .co.note{--cc:oklch(60% .13 250)}.md .co.warning{--cc:oklch(70% .16 65)}
+.md .cot{font-weight:600}.md .co>:last-child{margin-bottom:0}
 .md hr{border:0;border-top:var(--bw) solid var(--b3);margin:1em 0}
 .md a{color:var(--n);text-decoration:underline}
 .md input[type=checkbox]{margin-right:6px}
@@ -329,25 +332,32 @@ s=s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank
 return s.replace(/\u0001(\d+)\u0002/g,(_,n)=>'<code>'+code[n]+'</code>')}
 /* Lets one ~~ pair cross out several lines: rewrites the text for display so each line has its own pair. Saved notes and line numbers are unchanged. */
 function strikeLines(L){const out=L.slice(),marks=[];let fence=false;
-L.forEach((l,i)=>{if(/^```/.test(l)){fence=!fence;return}if(fence)return;
+L.forEach((l,i)=>{if(/^(>\s?)*```/.test(l)){fence=!fence;return}if(fence)return;
 const re=/`[^`]*`|~~/g;let m;while(m=re.exec(l))if(m[0]==='~~')marks.push([i,m.index])});
 for(let k=0;k+1<marks.length;k+=2){const [i,a]=marks[k],[j,b]=marks[k+1];if(i===j)continue;fence=false;
 for(let n=i;n<=j;n++){let l=out[n],from=0,to=l.length;
-if(/^```/.test(l)){fence=!fence;continue}if(fence)continue;
+if(/^(>\s?)*```/.test(l)){fence=!fence;continue}if(fence)continue;
 if(n===j){const at=L[n].indexOf('~~',b)+(l.length-L[n].length);l=l.slice(0,at)+l.slice(at+2);to=at}
 if(n===i){l=l.slice(0,a)+l.slice(a+2);from=a;if(n!==j)to=l.length}
-from=Math.max(from,l.match(/^\s*(#{1,6}\s+|>\s?|([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?)?/)[0].length);
+from=Math.max(from,l.match(/^\s*(>\s?)*(\[!(note|warning)\][+-]?\s*)?(#{1,6}\s+|([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?)?/i)[0].length);
 const body=l.slice(from,to);out[n]=body.trim()?l.slice(0,from)+'~~'+body+'~~'+l.slice(to):l}}
 return out}
-function md(src){const L=strikeLines(String(src).replace(/\r/g,'').split('\n')),out=[],LI=/^(\s*)([-*+]|\d+\.)\s+(.*)$/;let i=0,m;
+/* Obsidian-style callouts: "> [!NOTE]" or "> [!WARNING]", then more lines starting with ">". Their content is rendered as markdown. */
+const CO=/^>\s?\[!(note|warning)\][+-]?(?:\s+(.*))?$/i;
+function md(src){return blocks(strikeLines(String(src).replace(/\r/g,'').split('\n')),0)}
+/* off is the position of L[0] within the whole note, so ticking a checkbox edits the right line. */
+function blocks(L,off){const out=[],LI=/^(\s*)([-*+]|\d+\.)\s+(.*)$/;let i=0,m;
 while(i<L.length){const ln=L[i];
 if(/^```/.test(ln)){const b=[];i++;while(i<L.length&&!/^```/.test(L[i]))b.push(L[i++]);i++;out.push('<pre><code>'+esc(b.join('\n'))+'</code></pre>');continue}
 if(m=ln.match(/^(#{1,6})\s+(.*)$/)){out.push('<h'+m[1].length+'>'+inl(m[2])+'</h'+m[1].length+'>');i++;continue}
 if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(ln)){out.push('<hr>');i++;continue}
-if(/^>/.test(ln)){const b=[];while(i<L.length&&/^>/.test(L[i]))b.push(L[i++].replace(/^>\s?/,''));out.push('<blockquote>'+b.map(inl).join('<br>')+'</blockquote>');continue}
+if(m=ln.match(CO)){const k=m[1].toLowerCase(),title=(m[2]||'').trim()||k[0].toUpperCase()+k.slice(1),b=[],at=++i;
+while(i<L.length&&/^>/.test(L[i])&&!CO.test(L[i]))b.push(L[i++].replace(/^>\s?/,''));
+out.push('<div class="co '+k+'"><div class="cot">'+inl(title)+'</div>'+blocks(b,off+at)+'</div>');continue}
+if(/^>/.test(ln)){const b=[];while(i<L.length&&/^>/.test(L[i])&&!CO.test(L[i]))b.push(L[i++].replace(/^>\s?/,''));out.push('<blockquote>'+b.map(inl).join('<br>')+'</blockquote>');continue}
 if(LI.test(ln)){const ord=/\d/.test(ln.match(LI)[2]),items=[];
 while(i<L.length&&(m=L[i].match(LI))){let t=m[3],cb='';const c=t.match(/^\[( |x|X)\]\s+(.*)$/);
-if(c){cb='<input type="checkbox" data-l="'+i+'"'+(c[1]===' '?'':' checked')+'> ';t=c[2]}
+if(c){cb='<input type="checkbox" data-l="'+(off+i)+'"'+(c[1]===' '?'':' checked')+'> ';t=c[2]}
 items.push('<li'+(c?' class="tk"':'')+' style="margin-left:'+Math.floor(m[1].length/2)*1.25+'rem">'+cb+inl(t)+'</li>');i++}
 out.push((ord?'<ol>':'<ul>')+items.join('')+(ord?'</ol>':'</ul>'));continue}
 if(!ln.trim()){i++;continue}
