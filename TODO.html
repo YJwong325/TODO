@@ -272,11 +272,13 @@ async function fsOpen(){try{const [h]=await showOpenFilePicker({types:FT});const
 if(d&&S.tasks.length&&!confirm('Replace the '+S.tasks.length+' tasks in this browser with the '+d.tasks.length+' tasks in this file?'))return;
 H=h;perm='granted';await hSet(H);if(d){S=d;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}msg='(loaded '+new Date().toLocaleTimeString()+')';render()}else await writeFile()}catch(e){if(e.name!=='AbortError')alert(e.message)}fsUI()}
 async function fsReconnect(){try{if(await H.requestPermission({mode:'readwrite'})==='granted'){perm='granted';await startupRead()}}catch(e){alert(e.message)}fsUI()}
+/* Alt+R reconnects the data file. e.code is used because Option+R types a symbol on Mac. */
+document.addEventListener('keydown',e=>{if(e.code!=='KeyR'||!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.repeat||!H||perm==='granted')return;e.preventDefault();if(cur)closeDetail();fsReconnect()});
 async function fsUnlink(){H=null;perm='';msg='';await hSet(null);fsUI()}
 function fsUI(){const e=$('#fs');if(!e)return;
 if(!window.showSaveFilePicker){e.textContent='Saving to a file needs Chrome, Edge or Opera. Use Export backup instead.';return}
 if(!H){e.innerHTML='Auto-save to a file: <button onclick="fsCreate()">Create data file</button><button onclick="fsOpen()">Open existing data file</button>';return}
-e.innerHTML=perm==='granted'?`Auto-saving to <b>${esc(H.name)}</b> ${esc(msg)} <button onclick="fsUnlink()">Unlink</button>`:`Data file <b>${esc(H.name)}</b> is not connected. Reconnect before making changes: <button onclick="fsReconnect()">Reconnect</button>`}
+e.innerHTML=perm==='granted'?`Auto-saving to <b>${esc(H.name)}</b> ${esc(msg)} <button onclick="fsUnlink()">Unlink</button>`:`Data file <b>${esc(H.name)}</b> is not connected. Reconnect before making changes: <button onclick="fsReconnect()">Reconnect (Alt+R)</button>`}
 async function fsInit(){fsUI();if(!window.showSaveFilePicker)return;try{H=await hGet()||null;if(H){perm=await H.queryPermission({mode:'readwrite'});if(perm==='granted')await startupRead()}}catch(e){msg='(could not read: '+e.message+')'}fsUI()}
 
 /* Details panel with markdown notes. Change DETAIL_MODE to 'side' for a slide-in side panel instead of a centered dialog. */
