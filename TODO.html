@@ -156,7 +156,7 @@ input:disabled,textarea:disabled{opacity:.7}
 <aside id="dp" class="dp" data-mode="modal" aria-label="Details">
 <div class="dph"><input id="dpt" aria-label="Title" oninput="dpEdit('title',this.value)"><button class="x" aria-label="Close" onclick="closeDetail()">×</button></div>
 <div class="dpm"><input id="dpc" list="dpcats" placeholder="Category" aria-label="Category" onchange="dpEdit('cat',this.value)"><datalist id="dpcats"></datalist><span id="dps"></span></div>
-<div class="dpk"><button id="dpe" onclick="dpMode('edit')">Edit</button><button id="dpp" onclick="dpMode('prev')">Preview</button></div>
+<div class="dpk"><button id="dpe" title="Ctrl+I" onclick="dpMode('edit')">Edit</button><button id="dpp" title="Ctrl+P" onclick="dpMode('prev')">Preview</button></div>
 <textarea id="dpn" placeholder="Write notes in markdown. Example: - [ ] a checklist item" oninput="dpEdit('notes',this.value)"></textarea>
 <div id="dpv" class="md" onchange="tickLine(event)" hidden></div>
 </aside>
@@ -293,8 +293,8 @@ $('#dpt').value=it.title;$('#dpc').value=it.cat||'';$('#dpn').value=it.notes||''
 $('#dps').textContent=kind==='recur'?'Template: each new copy starts with these notes':ro?'Archived (read only)':((COLS.find(c=>c[0]===it.status)||[])[1]||'');
 $('#dpcats').innerHTML=cats().map(c=>'<option value="'+esc(c)+'">').join('');
 $('#dp').dataset.mode=DETAIL_MODE;$('#dpb').hidden=DETAIL_MODE!=='modal';
-dpMode(mode||(ro||(it.notes&&it.notes.trim())?'prev':'edit'));
-$('#dp').classList.add('open')}
+$('#dp').classList.add('open');
+dpMode(mode||(ro||(it.notes&&it.notes.trim())?'prev':'edit'))}
 function closeDetail(){if(dt)dpSave();cur=null;$('#dp').classList.remove('open');$('#dpb').hidden=true}
 function dpMode(m){const it=getItem();if(!it)return;
 $('#dpn').hidden=m!=='edit';$('#dpv').hidden=m!=='prev';
@@ -308,7 +308,7 @@ const L=(it.notes||'').replace(/\r/g,'').split('\n'),n=+k;L[n]=L[n].replace(/\[(
 it.notes=L.join('\n');$('#dpn').value=it.notes;clearTimeout(dt);dt=setTimeout(dpSave,500)}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeDetail()});
 
-/* Ctrl+K (Cmd+K on Mac) searches tasks that are not archived. Opening a result shows the preview; press i there to edit. */
+/* Ctrl+K (Cmd+K on Mac) searches tasks that are not archived. Opening a result shows the preview. While the details are open, Ctrl+I edits and Ctrl+P previews. */
 let si=0,found=[];
 function openSearch(){if(cur)closeDetail();si=0;$('#sq').value='';$('#sb').hidden=false;searchList();$('#sq').focus()}
 function closeSearch(){$('#sq').blur();$('#sb').hidden=true}
@@ -323,7 +323,18 @@ else if(e.key==='Enter'){e.preventDefault();pick(si)}
 else if(e.key==='Escape'){e.stopPropagation();closeSearch()}}
 document.addEventListener('keydown',e=>{
 if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();$('#sb').hidden?openSearch():closeSearch();return}
-if(e.key==='i'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&cur&&!$('#dpv').hidden&&!e.target.matches('textarea,input:not([type=checkbox])')){const it=getItem();if(it&&!it.archived){e.preventDefault();dpMode('edit')}}});
+const k=e.key.toLowerCase();
+if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&cur&&(k==='i'||k==='p')){e.preventDefault();const it=getItem();if(it&&!(k==='i'&&it.archived))dpMode(k==='i'?'edit':'prev')}});
+
+/* Ctrl+Up/Down in the notes moves the cursor a block at a time and scrolls with it. A block starts after a blank line, or at a heading or callout. */
+function blockStarts(v){const out=[0];let pos=0,blank=false;
+v.split('\n').forEach(l=>{if(l.trim()&&(blank||/^(#{1,6}\s|>\s?\[!)/.test(l)))out.push(pos);blank=!l.trim();pos+=l.length+1});return [...new Set(out)]}
+function scrollToCursor(t){const c=t.cloneNode(),css=getComputedStyle(t);c.value=t.value.slice(0,t.selectionStart);
+c.style.cssText='position:absolute;visibility:hidden;flex:none;height:0;min-height:0;overflow-y:scroll;width:'+t.offsetWidth+'px';
+t.parentNode.appendChild(c);const y=c.scrollHeight-parseFloat(css.paddingBottom)-parseFloat(css.lineHeight);c.remove();t.scrollTop=y-t.clientHeight/4}
+$('#dpn').addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();
+const t=e.target,p=t.selectionStart,b=blockStarts(t.value),to=e.key==='ArrowUp'?([...b].reverse().find(x=>x<p)??0):(b.find(x=>x>p)??t.value.length);
+t.setSelectionRange(to,to);scrollToCursor(t)});
 
 /* Small markdown renderer. All text is HTML-escaped first, so notes cannot inject markup or scripts. Links must start with http(s). */
 function inl(s){const code=[];
