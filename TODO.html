@@ -123,6 +123,9 @@ input:disabled,textarea:disabled{opacity:.7}
 .md hr{border:0;border-top:var(--bw) solid var(--b3);margin:1em 0}
 .md a{color:var(--n);text-decoration:underline}
 .md input[type=checkbox]{margin-right:6px}
+.md li.tk{display:flex;align-items:flex-start;gap:.45em}
+.md li.tk input[type=checkbox]{flex:none;width:max(.8em,13px);height:max(.8em,13px);margin:.35em 0 0}
+.md li.tk>span{min-width:0;overflow-wrap:anywhere}
 .md .hc{display:flex;align-items:flex-start;gap:.45em}
 .md .hc input[type=checkbox]{flex:none;width:max(.8em,13px);height:max(.8em,13px);margin:.225em 0 0}
 .md .hc>span{min-width:0;overflow-wrap:anywhere;cursor:pointer}
@@ -379,8 +382,8 @@ out.push('<div class="co '+k+'"><div class="cot">'+inl(title)+'</div>'+blocks(b,
 if(/^>/.test(ln)){const b=[];while(i<L.length&&/^>/.test(L[i])&&!CO.test(L[i]))b.push(L[i++].replace(/^>\s?/,''));out.push('<blockquote>'+b.map(inl).join('<br>')+'</blockquote>');continue}
 if(LI.test(ln)){const ord=/\d/.test(ln.match(LI)[2]),items=[];
 while(i<L.length&&(m=L[i].match(LI))){let t=m[3],cb='';const c=t.match(/^\[( |x|X)\]\s+(.*)$/);
-if(c){cb='<input type="checkbox" data-l="'+(off+i)+'"'+(c[1]===' '?'':' checked')+'> ';t=c[2]}
-items.push('<li'+(c?' class="tk"':'')+' style="margin-left:'+Math.floor(m[1].length/2)*1.25+'rem">'+cb+inl(t)+'</li>');i++}
+if(c){cb='<input type="checkbox" data-l="'+(off+i)+'"'+(c[1]===' '?'':' checked')+'>';t=c[2]}
+items.push('<li'+(c?' class="tk"':'')+' style="margin-left:'+Math.floor(m[1].length/2)*1.25+'rem">'+(c?cb+'<span>'+inl(t)+'</span>':inl(t))+'</li>');i++}
 out.push((ord?'<ol>':'<ul>')+items.join('')+(ord?'</ol>':'</ul>'));continue}
 if(!ln.trim()){i++;continue}
 const b=[];while(i<L.length&&L[i].trim()&&!/^(```|#{1,6}\s|>|\s*([-*+]|\d+\.)\s)/.test(L[i]))b.push(L[i++]);
