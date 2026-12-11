@@ -300,7 +300,19 @@ s=s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank
 .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/~~(.+?)~~/g,'<del>$1</del>')
 .replace(/(^|[^*])\*([^*\s](?:[^*]*[^*\s])?)\*/g,'$1<em>$2</em>');
 return s.replace(/\u0001(\d+)\u0002/g,(_,n)=>'<code>'+code[n]+'</code>')}
-function md(src){const L=String(src).replace(/\r/g,'').split('\n'),out=[],LI=/^(\s*)([-*+]|\d+\.)\s+(.*)$/;let i=0,m;
+/* Lets one ~~ pair cross out several lines: rewrites the text for display so each line has its own pair. Saved notes and line numbers are unchanged. */
+function strikeLines(L){const out=L.slice(),marks=[];let fence=false;
+L.forEach((l,i)=>{if(/^```/.test(l)){fence=!fence;return}if(fence)return;
+const re=/`[^`]*`|~~/g;let m;while(m=re.exec(l))if(m[0]==='~~')marks.push([i,m.index])});
+for(let k=0;k+1<marks.length;k+=2){const [i,a]=marks[k],[j,b]=marks[k+1];if(i===j)continue;fence=false;
+for(let n=i;n<=j;n++){let l=out[n],from=0,to=l.length;
+if(/^```/.test(l)){fence=!fence;continue}if(fence)continue;
+if(n===j){const at=L[n].indexOf('~~',b)+(l.length-L[n].length);l=l.slice(0,at)+l.slice(at+2);to=at}
+if(n===i){l=l.slice(0,a)+l.slice(a+2);from=a;if(n!==j)to=l.length}
+from=Math.max(from,l.match(/^\s*(#{1,6}\s+|>\s?|([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?)?/)[0].length);
+const body=l.slice(from,to);out[n]=body.trim()?l.slice(0,from)+'~~'+body+'~~'+l.slice(to):l}}
+return out}
+function md(src){const L=strikeLines(String(src).replace(/\r/g,'').split('\n')),out=[],LI=/^(\s*)([-*+]|\d+\.)\s+(.*)$/;let i=0,m;
 while(i<L.length){const ln=L[i];
 if(/^```/.test(ln)){const b=[];i++;while(i<L.length&&!/^```/.test(L[i]))b.push(L[i++]);i++;out.push('<pre><code>'+esc(b.join('\n'))+'</code></pre>');continue}
 if(m=ln.match(/^(#{1,6})\s+(.*)$/)){out.push('<h'+m[1].length+'>'+inl(m[2])+'</h'+m[1].length+'>');i++;continue}
