@@ -130,7 +130,7 @@ input:disabled,textarea:disabled{opacity:.7}
 .md input[type=checkbox]{margin-right:6px}
 .md li.tk{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.45em;align-items:start}
 .md li.tk>input[type=checkbox]{width:max(.8em,13px);height:max(.8em,13px);margin:.35em 0 0}
-.md li.tk>span{min-width:0;overflow-wrap:anywhere}
+.md li.tk>span{min-width:0;overflow-wrap:anywhere;cursor:pointer}
 .md li.tk>:nth-child(n+3){grid-column:2}
 .md li>ul,.md li>ol{margin:.2em 0}
 .md .hc{display:flex;align-items:flex-start;gap:.45em}
@@ -347,8 +347,8 @@ function tickLine(e){const t=e.target,k=t.dataset&&t.dataset.l;if(k===undefined)
 const L=(it.notes||'').replace(/\r/g,'').split('\n'),n=+k;let nx;L[n]=L[n].replace(/\[( |x|X|-)\]/,(m,c)=>{nx=c===' '?'-':c==='-'?'x':' ';return'['+nx+']'});if(nx===undefined)return;
 it.notes=L.join('\n');$('#dpn').value=it.notes;if(cur&&cur.kind==='task'){touch(it);dpU(it)}t.checked=nx==='x';t.indeterminate=nx==='-';const w=t.closest('.hc,.tk');if(w){w.classList.toggle('wip',nx==='-');w.classList.toggle('done',nx==='x')}clearTimeout(dt);dt=setTimeout(dpSave,500)}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeDetail()});
-/* Clicking a checkable heading's title toggles its checkbox. Links and text selection are left alone. */
-$('#dpv').addEventListener('click',e=>{const sp=e.target.closest('.hc>span');if(!sp||e.target.closest('a')||String(getSelection()).length)return;const cb=sp.parentNode.querySelector('input');if(cb&&!cb.disabled)cb.click()});
+/* Clicking the text of a checkable heading or list item toggles its checkbox. Links and text selection are left alone. */
+$('#dpv').addEventListener('click',e=>{const sp=e.target.closest('.hc>span,.tk>span');if(!sp||e.target.closest('a')||String(getSelection()).length)return;const cb=sp.parentNode.querySelector('input');if(cb&&!cb.disabled)cb.click()});
 
 /* Ctrl+K (Cmd+K on Mac) searches tasks that are not archived. Opening a result shows the preview. While the details are open, Ctrl+I edits and Ctrl+P previews. */
 let si=0,found=[];
