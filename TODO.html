@@ -395,6 +395,11 @@ typeText(t,ind?m[0].replace(/^(?:\t| {1,2})/,''):m[1]);return}
 let mk=m[2];const n=mk.match(/^(\d+)([.)])$/);if(n)mk=(+n[1]+1)+n[2];
 typeText(t,'\n'+m[1]+mk+m[3]+(m[4]?'[ ] ':''))});
 
+/* Ctrl+C with nothing selected copies the whole current line, with its line break so that pasting puts it on its own line. */
+$('#dpn').addEventListener('copy',e=>{const t=e.target;if(t.selectionStart!==t.selectionEnd)return;
+const v=t.value,p=t.selectionStart,ls=p?v.lastIndexOf('\n',p-1)+1:0,nl=v.indexOf('\n',p);
+e.clipboardData.setData('text/plain',v.slice(ls,nl<0?v.length:nl)+'\n');e.preventDefault()});
+
 /* Notes are rendered with markdown-it, see below. HTML in notes is sanitized, and links must be http(s) or mailto. */
 /* Lets one ~~ pair cross out several lines: rewrites the text for display so each line has its own pair. Saved notes and line numbers are unchanged. */
 function strikeLines(L){const out=L.slice(),marks=[];let fence=false;
