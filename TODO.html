@@ -378,6 +378,23 @@ $('#dpn').addEventListener('keydown',e=>{if(!e.ctrlKey||e.altKey||e.metaKey||e.s
 const t=e.target,p=t.selectionStart,b=blockStarts(t.value),to=e.key==='ArrowUp'?([...b].reverse().find(x=>x<p)??0):(b.find(x=>x>p)??t.value.length);
 t.setSelectionRange(to,to);scrollToCursor(t)});
 
+/* Enter in the notes continues a list: same indent and marker, the next number for numbered lists, and a fresh [ ] for task items. Works inside "> " quotes too.
+   Enter on an empty item ends the list, or moves a nested item out one level. Shift+Enter (or Enter inside a code fence) is a plain newline. */
+const LIST_LINE=/^((?:[ \t]*>)*[ \t]*)([-*+]|\d+[.)])([ \t]+)(\[[ xX-]\](?:[ \t]+|$))?/;
+function typeText(t,s){t.focus();if(!document.execCommand('insertText',false,s)){t.setRangeText(s,t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input',{bubbles:true}))}}
+$('#dpn').addEventListener('keydown',e=>{
+if(e.key!=='Enter'||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
+const t=e.target,v=t.value,p=t.selectionStart;if(p!==t.selectionEnd)return;
+const ls=p?v.lastIndexOf('\n',p-1)+1:0,nl=v.indexOf('\n',p),le=nl<0?v.length:nl,line=v.slice(ls,le);
+if((v.slice(0,ls).match(/^[ \t>]*(```|~~~)/gm)||[]).length%2)return;
+const m=line.match(LIST_LINE);if(!m||p-ls<m[0].length)return;
+e.preventDefault();
+if(!line.slice(m[0].length).trim()){
+const ind=m[1].match(/^[ \t]+/);t.setSelectionRange(ls,le);
+typeText(t,ind?m[0].replace(/^(?:\t| {1,2})/,''):m[1]);return}
+let mk=m[2];const n=mk.match(/^(\d+)([.)])$/);if(n)mk=(+n[1]+1)+n[2];
+typeText(t,'\n'+m[1]+mk+m[3]+(m[4]?'[ ] ':''))});
+
 /* Notes are rendered with markdown-it, see below. HTML in notes is sanitized, and links must be http(s) or mailto. */
 /* Lets one ~~ pair cross out several lines: rewrites the text for display so each line has its own pair. Saved notes and line numbers are unchanged. */
 function strikeLines(L){const out=L.slice(),marks=[];let fence=false;
