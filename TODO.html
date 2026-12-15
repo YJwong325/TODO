@@ -221,7 +221,7 @@ const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 let tab='board',filt='',year=new Date().getFullYear();
 let S=load();
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.tasks)){s.recur=s.recur||[];seedCats(s);return s}}catch(e){}return{tasks:[],recur:[],cats:[]}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}persist();render()}
+function save(){S.mod=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}persist();render()}
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const pad=n=>String(n).padStart(2,'0');
@@ -323,19 +323,32 @@ async function readFile(h){const t=await(await h.getFile()).text();return t.trim
 function parse(s){if(s===null)return null;if(!s||!Array.isArray(s.tasks))throw new Error('This file is not a task tracker data file');s.recur=s.recur||[];seedCats(s);return s}
 function persist(){clearTimeout(wt);if(!H||perm!=='granted')return;wt=setTimeout(writeFile,300)}
 async function writeFile(){try{const w=await H.createWritable();await w.write(JSON.stringify(S,null,1));await w.close();msg='(saved '+new Date().toLocaleTimeString()+')'}catch(e){msg='(could not save: '+e.message+')'}fsUI()}
-async function startupRead(){const d=parse(await readFile(H));if(d){S=d;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}msg='(loaded '+new Date().toLocaleTimeString()+')';render()}else await writeFile()}
+/* Connecting to the data file keeps whichever copy changed last. If this browser has newer changes than the file, it asks which to keep. */
+async function startupRead(){const d=parse(await readFile(H));if(!d){await writeFile();return}
+const lm=S.mod||0,fm=d.mod||0;
+if(lm>fm&&(S.tasks.length||S.recur.length)&&confirm('This browser has changes from '+fmtT(lm)+' that are newer than the data file ('+(fm?fmtT(fm):'no date')+').\n\nOK: keep the browser changes and update the file.\nCancel: load the file and discard the browser changes.')){msg='(kept browser changes)';await writeFile();render();return}
+S=d;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}msg='(loaded '+new Date().toLocaleTimeString()+')';render()}
 async function fsCreate(){try{H=await showSaveFilePicker({suggestedName:'task-tracker-data.json',types:FT});perm='granted';await hSet(H);await writeFile()}catch(e){if(e.name!=='AbortError')alert(e.message)}fsUI()}
 async function fsOpen(){try{const [h]=await showOpenFilePicker({types:FT});const d=parse(await readFile(h));
 if(d&&S.tasks.length&&!confirm('Replace the '+S.tasks.length+' tasks in this browser with the '+d.tasks.length+' tasks in this file?'))return;
 H=h;perm='granted';await hSet(H);if(d){S=d;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}msg='(loaded '+new Date().toLocaleTimeString()+')';render()}else await writeFile()}catch(e){if(e.name!=='AbortError')alert(e.message)}fsUI()}
-async function fsReconnect(){try{if(await H.requestPermission({mode:'readwrite'})==='granted'){perm='granted';await startupRead()}}catch(e){alert(e.message)}fsUI()}
+async function fsReconnect(quiet){try{if(await H.requestPermission({mode:'readwrite'})==='granted'){perm='granted';await startupRead()}}catch(e){if(!quiet)alert(e.message)}fsUI()}
+/* The first click or keypress on the page asks Chrome to reconnect the data file, so the button is not needed. Chrome only allows that prompt right after a user action.
+   If the page is on a web address, Chrome's prompt offers "Allow on every visit", and after that the file connects at startup with no prompt. */
+let rcTried=false;
+function autoReconnect(e){if(rcTried||!H||perm==='granted')return;
+if(e.type==='pointerdown'&&e.pointerType==='touch')return;if(e.type==='pointerup'&&e.pointerType!=='touch')return;
+if(e.type==='keydown'&&(e.key==='Escape'||e.key==='Tab'||['Shift','Control','Alt','Meta'].includes(e.key)||e.ctrlKey||e.metaKey||e.altKey))return;
+if(e.target.closest&&e.target.closest('#fs'))return;
+rcTried=true;fsReconnect(true)}
+['pointerdown','pointerup','keydown'].forEach(t=>document.addEventListener(t,autoReconnect,true));
 /* Alt+R reconnects the data file. e.code is used because Option+R types a symbol on Mac. */
 document.addEventListener('keydown',e=>{if(e.code!=='KeyR'||!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.repeat||!H||perm==='granted')return;e.preventDefault();if(cur)closeDetail();fsReconnect()});
 async function fsUnlink(){H=null;perm='';msg='';await hSet(null);fsUI()}
 function fsUI(){const e=$('#fs');if(!e)return;
 if(!window.showSaveFilePicker){e.textContent='Saving to a file needs Chrome, Edge or Opera. Use Export backup instead.';return}
 if(!H){e.innerHTML='Auto-save to a file: <button onclick="fsCreate()">Create data file</button><button onclick="fsOpen()">Open existing data file</button>';return}
-e.innerHTML=perm==='granted'?`Auto-saving to <b>${esc(H.name)}</b> ${esc(msg)} <button onclick="fsUnlink()">Unlink</button>`:`Data file <b>${esc(H.name)}</b> is not connected. Reconnect before making changes: <button onclick="fsReconnect()">Reconnect (Alt+R)</button>`}
+e.innerHTML=perm==='granted'?`Auto-saving to <b>${esc(H.name)}</b> ${esc(msg)} <button onclick="fsUnlink()">Unlink</button>`:`Data file <b>${esc(H.name)}</b> is not connected. ${rcTried?'Reconnect before making changes':'Your next click or keypress asks to reconnect'}: <button onclick="fsReconnect()">Reconnect (Alt+R)</button>`}
 async function fsInit(){fsUI();if(!window.showSaveFilePicker)return;try{H=await hGet()||null;if(H){perm=await H.queryPermission({mode:'readwrite'});if(perm==='granted')await startupRead()}}catch(e){msg='(could not read: '+e.message+')'}fsUI()}
 
 /* Details panel with markdown notes. Change DETAIL_MODE to 'side' for a slide-in side panel instead of a centered dialog. */
@@ -493,7 +506,7 @@ function md(src){return DOMPurify.sanitize(MDI.render(strikeLines(String(src).re
 function seedCats(s){s.cats=Array.isArray(s.cats)?s.cats.filter(c=>typeof c==='string'&&c.trim()):[...new Set([...s.tasks,...s.recur].map(x=>(x.cat||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));return s}
 const canonCat=v=>{v=(v||'').trim();return v?S.cats.find(c=>c.toLowerCase()===v.toLowerCase())||v:''};
 function rememberCat(v){v=canonCat(v);if(!v||S.cats.includes(v))return;S.cats.push(v);S.cats.sort((a,b)=>a.localeCompare(b))}
-function saveQuiet(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}persist()}
+function saveQuiet(){S.mod=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}persist()}
 const cbi=(id,val,enter)=>`<span class="cb"><input id="${id}" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="cbr" aria-label="Category" autocomplete="off" placeholder="Category (optional)" value="${esc(val)}"${enter?` onkeydown="if(event.key==='Enter')${enter}"`:''}><button type="button" class="cbt" tabindex="-1" aria-label="Show saved categories">▾</button></span>`;
 let A=null;
 const CB=document.createElement('div');CB.id='cbl';CB.className='cbl';CB.hidden=true;
