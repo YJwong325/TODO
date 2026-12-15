@@ -64,6 +64,11 @@ th{font-weight:600;color:var(--mut);font-size:13px;background:var(--b3)}
 .ph{height:3px;border-radius:2px;background:var(--p);margin:2px 0 10px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:6px}
+.hd{display:flex;align-items:flex-end;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-bottom:16px}
+.hd h1{margin:0}
+#clk{text-align:right;color:var(--mut);font-size:13px;line-height:1.3;font-variant-numeric:tabular-nums}
+#clk b{display:block;color:var(--n);font-size:20px;font-weight:600;letter-spacing:-.01em}
+.tstamp{color:var(--mut);font-size:11.5px;margin-top:3px}
 .acts{display:flex}
 .tag{border:1px solid var(--bd);background:var(--b2);color:var(--n);border-radius:var(--rs);font:inherit;font-size:12px;padding:0 10px;cursor:pointer}
 .tag.none{color:var(--mut);border-style:dashed;background:none}
@@ -144,7 +149,7 @@ input:disabled,textarea:disabled{opacity:.7}
 </head>
 <body>
 <main>
-<h1>Task tracker</h1>
+<div class="hd"><h1>Task tracker</h1><time id="clk" aria-live="off"><b id="clt"></b><span id="cld"></span></time></div>
 <nav>
 <button data-t="board" onclick="tab=this.dataset.t;render()">Kanban</button>
 <button data-t="recur" onclick="tab=this.dataset.t;render()">Repeating</button>
@@ -164,7 +169,7 @@ input:disabled,textarea:disabled{opacity:.7}
 <div id="dpb" class="dpb" hidden onclick="closeDetail()"></div>
 <aside id="dp" class="dp" data-mode="modal" aria-label="Details">
 <div class="dph"><input id="dpt" aria-label="Title" oninput="dpEdit('title',this.value)"><button class="x" aria-label="Close" onclick="closeDetail()">×</button></div>
-<div class="dpm"><input id="dpc" list="dpcats" placeholder="Category" aria-label="Category" onchange="dpEdit('cat',this.value)"><datalist id="dpcats"></datalist><span id="dps"></span></div>
+<div class="dpm"><input id="dpc" list="dpcats" placeholder="Category" aria-label="Category" onchange="dpEdit('cat',this.value)"><datalist id="dpcats"></datalist><span id="dps"></span><span id="dpu"></span></div>
 <div class="dpk"><button id="dpe" title="Ctrl+I" onclick="dpMode('edit')">Edit</button><button id="dpp" title="Ctrl+P" onclick="dpMode('prev')">Preview</button></div>
 <textarea id="dpn" placeholder="Write notes in markdown. Example: - [ ] a checklist item" oninput="dpEdit('notes',this.value)"></textarea>
 <div id="dpv" class="md" tabindex="0" aria-label="Notes preview" onchange="tickLine(event)" hidden></div>
@@ -184,15 +189,20 @@ const pad=n=>String(n).padStart(2,'0');
 const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const today=()=>ds(new Date());
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtT=ms=>{const d=new Date(ms),o={month:'short',day:'numeric',hour:'numeric',minute:'2-digit'};if(d.getFullYear()!==new Date().getFullYear())o.year='numeric';return d.toLocaleString(undefined,o)};
+const fmtD=k=>{const d=new Date(k+'T00:00'),o={month:'short',day:'numeric'};if(d.getFullYear()!==new Date().getFullYear())o.year='numeric';return d.toLocaleDateString(undefined,o)};
+/* Tasks store updated (ms timestamp). Older tasks without it fall back to their created date. */
+const stampText=t=>t.updated?'Updated '+fmtT(t.updated):t.created?'Created '+fmtD(t.created):'';
+const touch=t=>{t.updated=Date.now()};
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
 const cats=()=>[...new Set([...S.tasks.filter(t=>!t.archived),...S.recur].map(x=>(x.cat||'').trim()).filter(Boolean))].sort();
 
-function addTask(v,c){v=(v||'').trim();if(!v)return false;S.tasks.push({id:uid(),title:v,cat:(c||'').trim(),status:'todo',created:today(),doneOn:null});save();return true}
+function addTask(v,c){v=(v||'').trim();if(!v)return false;S.tasks.push({id:uid(),title:v,cat:(c||'').trim(),status:'todo',created:today(),updated:Date.now(),doneOn:null});save();return true}
 function addForm(){if(addTask($('#nt').value,$('#nc').value)){const e=$('#nt');if(e)e.focus()}}
-function setStatus(id,st){const t=S.tasks.find(t=>t.id===id);if(!t)return;t.status=st;t.doneOn=st==='done'?(t.doneOn||today()):null;save()}
+function setStatus(id,st){const t=S.tasks.find(t=>t.id===id);if(!t)return;if(t.status!==st)touch(t);t.status=st;t.doneOn=st==='done'?(t.doneOn||today()):null;save()}
 function mv(id,dir){const t=S.tasks.find(t=>t.id===id);const i=COLS.findIndex(c=>c[0]===t.status)+dir;if(COLS[i])moveTo(id,COLS[i][0],null)}
 /* Moving a card puts it in the chosen column at the chosen position (before the card with id "before", or last). Order is saved with the tasks. */
-function moveTo(id,st,before){const i=S.tasks.findIndex(t=>t.id===id);if(i<0)return;const [t]=S.tasks.splice(i,1);t.status=st;t.doneOn=st==='done'?(t.doneOn||today()):null;
+function moveTo(id,st,before){const i=S.tasks.findIndex(t=>t.id===id);if(i<0)return;const [t]=S.tasks.splice(i,1);if(t.status!==st)touch(t);t.status=st;t.doneOn=st==='done'?(t.doneOn||today()):null;
 const j=before?S.tasks.findIndex(x=>x.id===before):-1;j<0?S.tasks.push(t):S.tasks.splice(j,0,t);save()}
 const PH=document.createElement('div');PH.className='ph';
 function dragStart(e,id){e.dataTransfer.setData('text',id);e.dataTransfer.effectAllowed='move';const el=e.currentTarget;setTimeout(()=>el.classList.add('dragging'),0)}
@@ -205,7 +215,7 @@ function drop(e,st){e.preventDefault();const n=PH.parentNode&&PH.nextElementSibl
 function delTask(id){const go=()=>{if(cur&&cur.kind==='task'&&cur.id===id)closeDetail();const t=S.tasks.find(x=>x.id===id);if(t&&t.rid&&t.status!=='done'&&S.rtot&&S.rtot[t.created]>0)S.rtot[t.created]--;S.tasks=S.tasks.filter(x=>x.id!==id);save()};
 const el=document.querySelector('#v .card[data-id="'+id+'"]');
 if(el&&!matchMedia('(prefers-reduced-motion: reduce)').matches){el.style.pointerEvents='none';el.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.95)'}],{duration:160,fill:'forwards'});setTimeout(go,160)}else go()}
-function setCat(id){const t=S.tasks.find(t=>t.id===id);const v=prompt('Category (leave empty to remove)',t.cat||'');if(v===null)return;t.cat=v.trim();save()}
+function setCat(id){const t=S.tasks.find(t=>t.id===id);const v=prompt('Category (leave empty to remove)',t.cat||'');if(v===null)return;if(t.cat!==v.trim())touch(t);t.cat=v.trim();save()}
 function setF(c){filt=c;render()}
 function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='task-tracker-backup.json';a.click()}
 function imp(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const s=JSON.parse(r.result);if(Array.isArray(s.tasks)){s.recur=s.recur||[];S=s;save()}else alert('This file is not a valid backup.')}catch(e){alert('This file is not a valid backup.')}};r.readAsText(f)}
@@ -214,7 +224,7 @@ function imp(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const s=
 function spawn(){const t=today(),dow=new Date().getDay();let ch=sweep();
 S.recur.forEach(r=>{if(r.last===t||!r.days.includes(dow))return;
 S.tasks=S.tasks.filter(x=>!(x.rid===r.id&&x.status!=='done'));
-S.tasks.push({id:uid(),title:r.title,cat:r.cat||'',notes:r.notes||'',status:'todo',created:t,doneOn:null,rid:r.id});r.last=t;ch=true});
+S.tasks.push({id:uid(),title:r.title,cat:r.cat||'',notes:r.notes||'',status:'todo',created:t,updated:Date.now(),doneOn:null,rid:r.id});r.last=t;ch=true});
 S.rtot=S.rtot||{};const c=S.tasks.filter(x=>x.rid&&x.created===t).length;if((S.rtot[t]||0)<c){S.rtot[t]=c;ch=true}
 if(ch){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}persist()}}
 function addRecur(){const v=$('#rt').value.trim(),d=[...document.querySelectorAll('.rd:checked')].map(x=>+x.value);if(!v||!d.length)return;S.recur.push({id:uid(),title:v,cat:$('#rc').value.trim(),days:d,last:null});save()}
@@ -222,7 +232,7 @@ function delRecur(id){if(cur&&cur.kind==='recur'&&cur.id===id)closeDetail();S.re
 
 const dl=cs=>`<datalist id="cats">${cs.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`;
 const card=i=>t=>{const c=t.cat,st=c?` style="background:oklch(90% .06 ${hue(c)});border-color:oklch(75% .1 ${hue(c)})"`:'';
-return `<div class="card" data-id="${t.id}" draggable="true" ondragstart="dragStart(event,'${t.id}')" ondragend="dragEnd(this)" onclick="cardClick(event,'${t.id}')"><div>${t.rid?'↻ ':''}${esc(t.title)}${t.notes&&t.notes.trim()?' <span class="ni" title="Has notes">≡</span>':''}</div><div class="row"><button class="tag${c?'':' none'}"${st} onclick="setCat('${t.id}')">${c?esc(c):'Add category'}</button><div class="acts">${i>0?`<button aria-label="Move left" onclick="mv('${t.id}',-1)">◀</button>`:''}${i<2?`<button aria-label="Move right" onclick="mv('${t.id}',1)">▶</button>`:''}<button aria-label="Delete task" onclick="delTask('${t.id}')">×</button></div></div></div>`};
+return `<div class="card" data-id="${t.id}" draggable="true" ondragstart="dragStart(event,'${t.id}')" ondragend="dragEnd(this)" onclick="cardClick(event,'${t.id}')"><div>${t.rid?'↻ ':''}${esc(t.title)}${t.notes&&t.notes.trim()?' <span class="ni" title="Has notes">≡</span>':''}</div><div class="tstamp">${stampText(t)}</div><div class="row"><button class="tag${c?'':' none'}"${st} onclick="setCat('${t.id}')">${c?esc(c):'Add category'}</button><div class="acts">${i>0?`<button aria-label="Move left" onclick="mv('${t.id}',-1)">◀</button>`:''}${i<2?`<button aria-label="Move right" onclick="mv('${t.id}',1)">▶</button>`:''}<button aria-label="Delete task" onclick="delTask('${t.id}')">×</button></div></div></div>`};
 
 function vBoard(){
 const cs=cats();if(filt&&!cs.includes(filt))filt='';
@@ -240,7 +250,7 @@ return h+`<div class="add"><input id="rt" placeholder="e.g. Plan the day" onkeyd
 
 /* Archive: tasks finished on an earlier day leave the Done column. They stay in the data, so analytics still count them. */
 function sweep(){const t=today();let ch=false;S.tasks.forEach(x=>{if(x.status==='done'&&!x.archived&&x.doneOn&&x.doneOn<t){x.archived=true;ch=true}});return ch}
-function restoreTask(id){const t=S.tasks.find(t=>t.id===id);if(!t)return;t.archived=false;t.status='todo';t.doneOn=null;save()}
+function restoreTask(id){const t=S.tasks.find(t=>t.id===id);if(!t)return;t.archived=false;t.status='todo';t.doneOn=null;touch(t);save()}
 function vArchive(){
 const a=S.tasks.filter(t=>t.archived).sort((x,y)=>(y.doneOn||'').localeCompare(x.doneOn||''));
 if(!a.length)return '<p class="empty">Nothing archived yet. Tasks you finish move here when a new day starts.</p>';
@@ -300,7 +310,7 @@ cur={kind,id};const ro=!!it.archived;
 $('#dpt').value=it.title;$('#dpc').value=it.cat||'';$('#dpn').value=it.notes||'';
 ['#dpt','#dpc','#dpn'].forEach(s=>$(s).disabled=ro);
 $('#dps').textContent=kind==='recur'?'Template: each new copy starts with these notes':ro?'Archived (read only)':((COLS.find(c=>c[0]===it.status)||[])[1]||'');
-$('#dpcats').innerHTML=cats().map(c=>'<option value="'+esc(c)+'">').join('');
+dpU(it);$('#dpcats').innerHTML=cats().map(c=>'<option value="'+esc(c)+'">').join('');
 $('#dp').dataset.mode=DETAIL_MODE;$('#dpb').hidden=DETAIL_MODE!=='modal';
 $('#dp').classList.add('open');
 dpMode(mode||(ro||(it.notes&&it.notes.trim())?'prev':'edit'))}
@@ -310,11 +320,12 @@ $('#dpn').hidden=m!=='edit';$('#dpv').hidden=m!=='prev';
 $('#dpe').classList.toggle('on',m==='edit');$('#dpp').classList.toggle('on',m==='prev');
 if(m==='prev'){$('#dpv').innerHTML=(it.notes||'').trim()?md(it.notes):'<p class="empty">No notes yet. Switch to Edit to add some.</p>';if(it.archived)$('#dpv').querySelectorAll('input').forEach(i=>i.disabled=true);$('#dpv').querySelectorAll('input[data-s="-"]').forEach(i=>i.indeterminate=true);$('#dpv').scrollTop=0;$('#dpv').focus({preventScroll:true})}
 else if(!it.archived)$('#dpn').focus()}
-function dpEdit(f,v){const it=getItem();if(!it||it.archived)return;if(f==='title'&&!v.trim())return;it[f]=f==='cat'?v.trim():v;clearTimeout(dt);dt=setTimeout(dpSave,500)}
+function dpU(it){const e=$('#dpu');if(e)e.textContent=cur&&cur.kind==='task'&&it?stampText(it):''}
+function dpEdit(f,v){const it=getItem();if(!it||it.archived)return;if(f==='title'&&!v.trim())return;it[f]=f==='cat'?v.trim():v;if(cur.kind==='task'){touch(it);dpU(it)}clearTimeout(dt);dt=setTimeout(dpSave,500)}
 function dpSave(){clearTimeout(dt);dt=null;if(cur)save()}
 function tickLine(e){const t=e.target,k=t.dataset&&t.dataset.l;if(k===undefined)return;const it=getItem();if(!it||it.archived)return;
 const L=(it.notes||'').replace(/\r/g,'').split('\n'),n=+k;let nx;L[n]=L[n].replace(/\[( |x|X|-)\]/,(m,c)=>{nx=c===' '?'-':c==='-'?'x':' ';return'['+nx+']'});if(nx===undefined)return;
-it.notes=L.join('\n');$('#dpn').value=it.notes;t.checked=nx==='x';t.indeterminate=nx==='-';const w=t.closest('.hc,.tk');if(w){w.classList.toggle('wip',nx==='-');w.classList.toggle('done',nx==='x')}clearTimeout(dt);dt=setTimeout(dpSave,500)}
+it.notes=L.join('\n');$('#dpn').value=it.notes;if(cur&&cur.kind==='task'){touch(it);dpU(it)}t.checked=nx==='x';t.indeterminate=nx==='-';const w=t.closest('.hc,.tk');if(w){w.classList.toggle('wip',nx==='-');w.classList.toggle('done',nx==='x')}clearTimeout(dt);dt=setTimeout(dpSave,500)}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeDetail()});
 /* Clicking a checkable heading's title toggles its checkbox. Links and text selection are left alone. */
 $('#dpv').addEventListener('click',e=>{const sp=e.target.closest('.hc>span');if(!sp||e.target.closest('a')||String(getSelection()).length)return;const cb=sp.parentNode.querySelector('input');if(cb&&!cb.disabled)cb.click()});
@@ -405,6 +416,9 @@ const old=tab==='board'&&lastTab==='board'?rects():null;
 document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
 spawn();$('#v').innerHTML={board:vBoard,recur:vRecur,archive:vArchive,stats:vStats}[tab]();fsUI();
 if(old)flip(old);lastTab=tab}
+/* Live date and time in the header. Redraws on every second boundary and only touches the page when the text changes. */
+(function clock(){const t=$('#clt'),d=$('#cld');const n=new Date(),a=n.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'}),b=n.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+if(t.textContent!==a)t.textContent=a;if(d.textContent!==b)d.textContent=b;setTimeout(clock,1000-Date.now()%1000)})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 render();fsInit();
 </script>
