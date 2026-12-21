@@ -37,11 +37,50 @@ Decisions made so far for refactoring the single-file `index.html` app into a fu
 
 ---
 
-## 4. Still to Decide (Next Discussions)
+## 4. Frontend Stack: React + Vite + TypeScript
 
-- [ ] **Frontend stack** (e.g., modular vanilla JS vs. Vite + React/TypeScript)
-- [ ] **Hosting** (e.g., GitHub Pages, Vercel, Cloudflare Pages, Netlify)
-- [ ] **Auth flow** (email/password, magic link, OAuth)
-- [ ] **Database schema** (tables for tasks, markdown details, tags/categories, etc.)
-- [ ] **Data migration** (importing existing `task-tracker-backup.json` into Supabase)
-- [ ] **7-day pause handling** (accept manual resume vs. scheduled keep-alive)
+- **Choice:** React + Vite with TypeScript.
+- **Why:** Fast local dev server, clean component structure for refactoring the single-file `index.html`, type safety for task/database models, and produces a static bundle that can be hosted anywhere for free.
+- **Open detail:** Styling approach (e.g., plain CSS, Tailwind).
+
+---
+
+## 5. Hosting: Cloudflare Pages (Free Plan)
+
+- **Choice:** Cloudflare Pages connected to the GitHub repository.
+- **Why:** Free with unlimited bandwidth, automatic builds/deploys on push (`npm run build` -> `dist`), and straightforward environment variable management for Supabase keys.
+
+---
+
+## 6. Authentication: Supabase Auth (OAuth 2.0)
+
+- **Choice:** Supabase built-in OAuth 2.0 flow.
+- **Why:** Handles user sessions and provides `user_id` directly to Postgres Row-Level Security without needing a separate auth server.
+- **Open detail:** Which OAuth provider(s) to enable (e.g., Google, GitHub, or both).
+
+---
+
+## 7. Database Schema: Two-Table Design
+
+- **Choice:** Split lightweight task metadata from markdown details:
+  1. `tasks`: Lightweight list fields (`id`, `user_id`, `title`, `completed`, timestamps, etc.) so the main list loads fast.
+  2. `task_details`: Markdown content referenced by `task_id`, fetched only when a user opens/edits a task.
+- **Open detail:** Exact column list to be finalized by reviewing `task-tracker-backup.json` / `index.html`.
+
+---
+
+## 8. Data Migration & Pause Policy
+
+- **Data migration:** Import existing `task-tracker-backup.json` into Supabase; missing fields can be defaulted or left empty.
+- **7-day inactivity pause:** Ignored—manual resume from the Supabase dashboard is fine.
+
+---
+
+## 9. Still to Decide (Remaining Details)
+
+- [x] **Frontend stack** — React + Vite + TypeScript *(styling approach TBD: keep existing CSS vs. Tailwind/CSS Modules)*
+- [x] **Hosting** — Cloudflare Pages
+- [x] **Auth flow** — Supabase OAuth 2.0 *(provider(s) TBD: Google, GitHub, etc.)*
+- [x] **Database schema** — 2 tables (`tasks` + `task_details`) *(exact columns TBD from `task-tracker-backup.json`)*
+- [x] **Data migration** — JSON import with defaults for missing fields
+- [x] **7-day pause handling** — Manual resume
