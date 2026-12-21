@@ -76,11 +76,7 @@ Decisions made so far for refactoring the single-file `index.html` app into a fu
 
 ---
 
-## 9. Still to Decide (Remaining Details)
+## 9. Architecture & Future Rate Limiting
 
-- [x] **Frontend stack** — React + Vite + TypeScript *(styling approach TBD: keep existing CSS vs. Tailwind/CSS Modules)*
-- [x] **Hosting** — Cloudflare Pages
-- [x] **Auth flow** — Supabase OAuth 2.0 *(provider(s) TBD: Google, GitHub, etc.)*
-- [x] **Database schema** — 2 tables (`tasks` + `task_details`) *(exact columns TBD from `task-tracker-backup.json`)*
-- [x] **Data migration** — JSON import with defaults for missing fields
-- [x] **7-day pause handling** — Manual resume
+- **Centralized API layer:** Keep all Supabase queries and mutations in a single dedicated module (e.g., `src/api/tasks.ts`) rather than calling Supabase directly inside React components.
+- **Future rate limiting:** With the centralized API layer, rate limiting can be added later without touching the UI—either via **Cloudflare Pages Functions / Rate Limiting** (already available on Cloudflare Pages) or **Supabase Edge Functions / Postgres checks**.
