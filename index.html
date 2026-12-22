@@ -112,7 +112,7 @@ input:disabled,textarea:disabled{opacity:.7}
 .dpk{display:inline-flex;gap:2px;background:var(--b2);padding:3px;border-radius:calc(var(--rf) + 3px);align-self:flex-start}
 .dpk button{background:none;border:0;border-radius:var(--rf);color:var(--bc);font:inherit;font-size:13px;font-weight:500;padding:3px 14px;cursor:pointer}
 .dpk button.on{background:var(--b1);color:var(--n);font-weight:600;box-shadow:0 1px 3px color-mix(in oklab,var(--n) 15%,transparent)}
-#dpn{flex:1;min-height:200px;resize:none;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--n);background:var(--b1);border:var(--bw) solid var(--bd);border-radius:var(--rf);padding:10px 12px}
+#dpn{tab-size:4;flex:1;min-height:200px;resize:none;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--n);background:var(--b1);border:var(--bw) solid var(--bd);border-radius:var(--rf);padding:10px 12px}
 #dpn:focus-visible{outline:2px solid var(--p);outline-offset:2px}
 .md{flex:1;min-height:0;overflow-y:auto;color:var(--n);line-height:1.6;font-size:14.5px;padding:12px 16px}
 .md:focus-visible{outline:2px solid var(--p);outline-offset:0;border-radius:var(--rf)}
@@ -136,7 +136,7 @@ input:disabled,textarea:disabled{opacity:.7}
 .md .hc{display:flex;align-items:flex-start;gap:.45em}
 .md .hc input[type=checkbox]{flex:none;width:max(.8em,13px);height:max(.8em,13px);margin:.225em 0 0}
 .md .hc>span{min-width:0;overflow-wrap:anywhere;cursor:pointer}
-.md .hc.done>span{text-decoration:line-through;opacity:.55}
+.md .hc.done>span,.md li.tk.done>span{text-decoration:line-through;opacity:.55}
 .md .hc.wip>span,.md li.tk.wip>span{color:color-mix(in oklch,var(--sc) 70%,var(--n))}
 .md .co.tip{--cc:oklch(65% .14 150)}.md .co.important{--cc:oklch(55% .16 295)}.md .co.caution{--cc:oklch(58% .19 25)}
 .md table{display:block;width:max-content;max-width:100%;overflow:auto;margin:.6em 0}
@@ -422,7 +422,7 @@ const m=line.match(LIST_LINE);if(!m||p-ls<m[0].length)return;
 e.preventDefault();
 if(!line.slice(m[0].length).trim()){
 const ind=m[1].match(/^[ \t]+/);t.setSelectionRange(ls,le);
-typeText(t,ind?m[0].replace(/^(?:\t| {1,2})/,''):m[1]);return}
+typeText(t,ind?m[0].replace(/^(?:\t| {1,4})/,''):m[1]);return}
 let mk=m[2];const n=mk.match(/^(\d+)([.)])$/);if(n)mk=(+n[1]+1)+n[2];
 typeText(t,'\n'+m[1]+mk+m[3]+(m[4]?'[ ] ':''))});
 
@@ -430,6 +430,24 @@ typeText(t,'\n'+m[1]+mk+m[3]+(m[4]?'[ ] ':''))});
 $('#dpn').addEventListener('copy',e=>{const t=e.target;if(t.selectionStart!==t.selectionEnd)return;
 const v=t.value,p=t.selectionStart,ls=p?v.lastIndexOf('\n',p-1)+1:0,nl=v.indexOf('\n',p);
 e.clipboardData.setData('text/plain',v.slice(ls,nl<0?v.length:nl)+'\n');e.preventDefault()});
+
+/* Replaces the selection, keeping native undo where the browser supports it. */
+function putText(t,s){if(s)return typeText(t,s);t.focus();if(!document.execCommand('delete')){t.setRangeText('',t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input',{bubbles:true}))}}
+
+/* Ctrl+X (Cmd+X on Mac) with nothing selected cuts the whole current line. */
+$('#dpn').addEventListener('cut',e=>{const t=e.target,p=t.selectionStart;if(p!==t.selectionEnd||t.disabled)return;
+const v=t.value,ls=p?v.lastIndexOf('\n',p-1)+1:0,nl=v.indexOf('\n',p),le=nl<0?v.length:nl;e.preventDefault();if(!v)return;
+e.clipboardData.setData('text/plain',v.slice(ls,le)+'\n');
+/* The last line has no line break after it, so remove the one before it. */
+t.setSelectionRange(nl<0&&ls?ls-1:ls,nl<0?le:le+1);putText(t,'')});
+
+/* Tab indents the current line (or every selected line) by 4 spaces. Shift+Tab removes one level. */
+$('#dpn').addEventListener('keydown',e=>{if(e.key!=='Tab'||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;e.preventDefault();
+const t=e.target,v=t.value,a=t.selectionStart,b=t.selectionEnd,ls=a?v.lastIndexOf('\n',a-1)+1:0,
+end=b>a&&v[b-1]==='\n'?b-1:b,nl=v.indexOf('\n',end),le=nl<0?v.length:nl,old=v.slice(ls,le),
+nw=old.split('\n').map(l=>e.shiftKey?l.replace(/^(?:\t| {1,4})/,''):'    '+l).join('\n');
+if(nw===old)return;t.setSelectionRange(ls,le);putText(t,nw);
+if(a===b){const p=Math.max(ls,a+nw.length-old.length);t.setSelectionRange(p,p)}else t.setSelectionRange(ls,ls+nw.length)});
 
 /* Notes are rendered with markdown-it, see below. HTML in notes is sanitized, and links must be http(s) or mailto. */
 /* Lets one ~~ pair cross out several lines: rewrites the text for display so each line has its own pair. Saved notes and line numbers are unchanged. */
@@ -480,7 +498,7 @@ first.content=first.content.slice(m[0].length);
 const wip=m[1]==='-',dn=!wip&&m[1]!==' ';
 inl.children.unshift(raw('<input type="checkbox" data-l="'+(t.map?t.map[0]:0)+'"'+(wip?' data-s="-"':dn?' checked':'')+'><span>'));
 inl.children.push(raw('</span>'));
-t.attrJoin('class',hd?'hc':'tk');if(hd&&dn)t.attrJoin('class','done');if(wip)t.attrJoin('class','wip');
+t.attrJoin('class',hd?'hc':'tk');if(dn)t.attrJoin('class','done');if(wip)t.attrJoin('class','wip');
 if(li){T[i+1].hidden=true;T[k+1].hidden=true}}});
 
 /* Table alignment: markdown-it writes an inline style, which the sanitizer removes, so turn it into the align attribute. */
